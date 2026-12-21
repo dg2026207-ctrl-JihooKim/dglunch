@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>당곡고 점심 급식</title>
+  <title>당곡고 급식 & 선물상자</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -13,14 +13,20 @@
       background: #f2f5f9;
       color: #222;
     }
-    main {
-      max-width: 420px;
+    .layout {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      max-width: 900px;
       margin: 0 auto;
-      padding: 24px;
-      background: white;
+      align-items: flex-start;
+    }
+    main, .sky {
+      flex: 1 1 300px;
       border-radius: 16px;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     }
+    main { padding: 24px; background: white; }
     h1 { margin-top: 0; font-size: 1.4rem; text-align: center; }
     label { display: block; margin-bottom: 6px; font-weight: bold; }
     input {
@@ -34,19 +40,37 @@
     #menu { padding: 0; list-style: none; }
     #menu li { padding: 10px 0; border-bottom: 1px solid #eee; text-align: center; }
     #calorie { text-align: right; font-weight: bold; color: #2563eb; }
+    .sky {
+      height: 520px;
+      overflow: hidden;
+      background: linear-gradient(#0b1d3a, #33577f);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>🍱 당곡고 점심 급식</h1>
-    <label for="date">날짜 선택</label>
-    <input type="date" id="date">
-    <p id="status" aria-live="polite"></p>
-    <ul id="menu"></ul>
-    <p id="calorie"></p>
-  </main>
+  <div class="layout">
+    <main>
+      <h1>🍱 당곡고 점심 급식</h1>
+      <label for="date">날짜 선택</label>
+      <input type="date" id="date">
+      <p id="status" aria-live="polite"></p>
+      <ul id="menu"></ul>
+      <p id="calorie"></p>
+    </main>
+    <section class="sky">
+      <canvas id="game" aria-label="선물상자 게임"></canvas>
+    </section>
+  </div>
 
   <script>
+    // ───── 급식 ─────
     const API_URL = "https://open.neis.go.kr/hub/mealServiceDietInfo";
 
     const dateInput = document.getElementById("date");
@@ -54,9 +78,8 @@
     const menuList = document.getElementById("menu");
     const calorieText = document.getElementById("calorie");
 
-    let latestRequest = 0; // 가장 최근 요청 번호
+    let latestRequest = 0;
 
-    // 한국 시간 기준 오늘 날짜를 YYYY-MM-DD 형식으로 반환
     function getKoreaToday() {
       const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: "Asia/Seoul",
@@ -69,7 +92,6 @@
       return `${get("year")}-${get("month")}-${get("day")}`;
     }
 
-    // 알레르기 번호 괄호 제거. 예: "우유 (2.)" → "우유"
     function removeAllergy(name) {
       return name.replace(/\s*\(\s*\d+(?:\.\d+)*\.?\s*\)/g, "").trim();
     }
@@ -97,8 +119,6 @@
         const response = await fetch(`${API_URL}?${params}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-
-        // 날짜를 빠르게 바꿨을 때 이전 응답은 무시
         if (requestId !== latestRequest) return;
 
         if (!data.mealServiceDietInfo) {
@@ -132,43 +152,24 @@
     dateInput.addEventListener("change", loadMeal);
     dateInput.value = getKoreaToday();
     loadMeal();
-  </script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>선물상자 터뜨리기</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; }
-    canvas {
-      display: block;
-      background: linear-gradient(#0b1d3a, #33577f);
-      touch-action: none;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <canvas id="game"></canvas>
 
-  <script>
+    // ───── 선물상자 게임 ─────
     const canvas = document.getElementById("game");
     const ctx = canvas.getContext("2d");
 
-    let boxes = [];  // 떨어지는 선물상자
-    let items = [];  // 상자에서 나온 물건
+    let boxes = [];
+    let items = [];
     let spawnTimer = 0;
     let lastTime = performance.now();
+    let width = 0;
+    let height = 0;
 
     function resize() {
       const ratio = window.devicePixelRatio || 1;
-      canvas.width = innerWidth * ratio;
-      canvas.height = innerHeight * ratio;
-      canvas.style.width = innerWidth + "px";
-      canvas.style.height = innerHeight + "px";
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     }
 
@@ -179,10 +180,10 @@
     function createBox() {
       const colors = ["#e63946", "#2a9d8f", "#8e44ad", "#f77f00"];
       boxes.push({
-        x: random(40, Math.max(40, innerWidth - 40)),
+        x: random(40, Math.max(40, width - 40)),
         y: -40,
         size: 60,
-        speed: random(80, 160), // 초당 이동 픽셀
+        speed: random(80, 160),
         color: colors[Math.floor(Math.random() * colors.length)]
       });
     }
@@ -191,11 +192,9 @@
       const h = size / 2;
       ctx.fillStyle = color;
       ctx.fillRect(x - h, y - h, size, size);
-      // 리본
       ctx.fillStyle = "#ffe066";
       ctx.fillRect(x - 5, y - h, 10, size);
       ctx.fillRect(x - h, y - 5, size, 10);
-      // 매듭
       ctx.beginPath();
       ctx.ellipse(x - 10, y - h - 6, 11, 7, 0.4, 0, Math.PI * 2);
       ctx.ellipse(x + 10, y - h - 6, 11, 7, -0.4, 0, Math.PI * 2);
@@ -214,7 +213,6 @@
       path();
       ctx.strokeStyle = "white";
       ctx.stroke();
-      // 점선으로 빨간 줄무늬 만들기
       path();
       ctx.lineCap = "butt";
       ctx.setLineDash([8, 8]);
@@ -227,7 +225,6 @@
       ctx.strokeStyle = ctx.fillStyle = "#b5713a";
       ctx.lineWidth = 13;
       ctx.lineCap = "round";
-      // 팔, 몸통, 다리
       ctx.beginPath();
       ctx.moveTo(-22, -2);
       ctx.lineTo(22, -2);
@@ -237,18 +234,15 @@
       ctx.moveTo(0, 10);
       ctx.lineTo(14, 27);
       ctx.stroke();
-      // 머리
       ctx.beginPath();
       ctx.arc(0, -19, 14, 0, Math.PI * 2);
       ctx.fill();
-      // 눈과 단추
       ctx.fillStyle = "white";
       for (const [x, y] of [[-5, -22], [5, -22], [0, -2], [0, 8]]) {
         ctx.beginPath();
         ctx.arc(x, y, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
-      // 입
       ctx.strokeStyle = "white";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -260,7 +254,7 @@
       ctx.fillStyle = "#ffd60a";
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
-        const radius = i % 2 === 0 ? 30 : 13; // 바깥, 안쪽 번갈아
+        const radius = i % 2 === 0 ? 30 : 13;
         const angle = -Math.PI / 2 + i * Math.PI / 5;
         ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
       }
@@ -271,17 +265,16 @@
     const drawers = [drawCandyCane, drawGingerbread, drawStar];
 
     canvas.addEventListener("pointerdown", event => {
-      // 겹쳤을 때 위에 보이는 상자부터 검사
       for (let i = boxes.length - 1; i >= 0; i--) {
         const box = boxes[i];
         const reach = box.size / 2 + 10;
-        if (Math.abs(event.clientX - box.x) <= reach &&
-            Math.abs(event.clientY - box.y) <= reach) {
+        if (Math.abs(event.offsetX - box.x) <= reach &&
+            Math.abs(event.offsetY - box.y) <= reach) {
           boxes.splice(i, 1);
           items.push({
             x: box.x,
             y: box.y,
-            vy: -200, // 살짝 튀어 올랐다가 떨어짐
+            vy: -200,
             angle: 0,
             spin: random(-3, 3),
             draw: drawers[Math.floor(Math.random() * drawers.length)]
@@ -294,12 +287,12 @@
     function loop(now) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      ctx.clearRect(0, 0, width, height);
 
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         createBox();
-        spawnTimer = 1; // 1초마다 상자 생성
+        spawnTimer = 1;
       }
 
       for (const box of boxes) {
@@ -308,7 +301,7 @@
       }
 
       for (const item of items) {
-        item.vy += 500 * dt; // 중력
+        item.vy += 500 * dt;
         item.y += item.vy * dt;
         item.angle += item.spin * dt;
         ctx.save();
@@ -318,9 +311,8 @@
         ctx.restore();
       }
 
-      // 화면 밖으로 나간 것은 삭제
-      boxes = boxes.filter(box => box.y < innerHeight + 60);
-      items = items.filter(item => item.y < innerHeight + 60);
+      boxes = boxes.filter(box => box.y < height + 60);
+      items = items.filter(item => item.y < height + 60);
 
       requestAnimationFrame(loop);
     }
