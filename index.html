@@ -5,16 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>두근두근 급식실</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 24px auto; padding: 0 16px; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
-    button { font-size: 16px; padding: 6px 14px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: wait; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px 12px;
+      min-height: 100vh; text-align: center;
+      /* 분홍 체크무늬: 가로 줄무늬와 세로 줄무늬를 겹친다 */
+      background-color: #fff0f5;
+      background-image:
+        linear-gradient(90deg, rgba(255,105,150,0.25) 50%, transparent 50%),
+        linear-gradient(rgba(255,105,150,0.25) 50%, transparent 50%);
+      background-size: 48px 48px;
+    }
+    h1, #info { background: rgba(255,255,255,0.9); border-radius: 12px; padding: 8px; }
+    /* 식판 */
+    #menus {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+      background: #d9dde2; border: 4px solid #b9bfc7; border-radius: 28px; padding: 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    /* 식판의 각 칸 */
+    .cell {
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px;
+      min-width: 0; padding: 10px 4px; background: #f4f6f8; border-radius: 18px;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.18);
+    }
+    button { font: inherit; cursor: pointer; }
+    .food { border: 0; background: none; padding: 0; width: 100%; word-break: keep-all; overflow-wrap: anywhere; }
+    .picture { display: block; font-size: 48px; transition: transform 0.2s; }
+    .food:hover .picture { transform: scale(1.15); }
+    .heart { padding: 4px 12px; border-radius: 20px; border: 1px solid #f7a; background: #fff; }
+    .heart:disabled { opacity: 0.5; cursor: wait; }
+    #desc { margin-top: 16px; padding: 14px; background: #fff; border: 2px solid #f7a; border-radius: 16px; word-break: keep-all; }
   </style>
 </head>
 <body>
   <h1>두근두근 급식실</h1>
   <p id="info">오늘 메뉴를 불러오는 중…</p>
   <div id="menus"></div>
+  <p id="desc" aria-live="polite">음식 그림을 누르면 설명이 나와요.</p>
 
   <script>
     // 구글 시트 웹 앱 주소 (이 파일은 누구나 볼 수 있으니 이름이나 학번은 저장하지 않는다)
@@ -68,6 +96,33 @@
       return day === ymd(new Date()) ? `오늘(${date}) 점심입니다.` : `오늘은 급식이 없어 최근 급식(${date})을 보여 줍니다.`;
     }
 
+    // [이름에 들어간 낱말, 그림, 설명] - 위에 있는 규칙부터 검사한다
+    const FOODS = [
+      [/떡볶이/, "🍢", "떡을 양념에 끓이거나 볶아 만든 음식이에요."],
+      [/(밥|라이스)/, "🍚", "밥 요리예요. 주로 탄수화물을 통해 에너지를 줘요."],
+      [/(국수|우동|라면|스파게티|파스타|냉면|짜장면|짬뽕|쫄면)/, "🍜", "면 요리예요. 주로 탄수화물을 통해 에너지를 줘요."],
+      [/(김치|깍두기|겉절이|석박지)/, "🥬", "채소를 양념해 만든 김치류예요. 발효하면 새콤한 맛이 나요."],
+      [/(국|탕|찌개|전골|스프|수프)$/, "🍲", "따뜻하거나 시원하게 먹는 국물 요리예요."],
+      [/(돈까스|돈가스|커틀릿|탕수|튀김|까스|강정)/, "🍤", "기름에 튀겨 바삭하게 만드는 요리예요."],
+      [/(치킨|닭)/, "🍗", "닭고기 요리예요. 단백질이 들어 있어요."],
+      [/(고기|제육|불고기|갈비|돼지|소시지|햄|떡갈비|너비아니)/, "🍖", "고기 요리예요. 단백질이 들어 있어요."],
+      [/(생선|고등어|삼치|갈치|꽁치|오징어|새우|어묵|멸치)/, "🐟", "해산물이 들어간 요리예요. 단백질이 들어 있어요."],
+      [/(계란|달걀|오믈렛)/, "🥚", "달걀 요리예요. 단백질이 들어 있어요."],
+      [/(샐러드|나물|무침|생채|쌈)/, "🥗", "채소 등을 곁들여 먹는 반찬이에요."],
+      [/(우유|요구르트|요거트|주스|에이드|음료|식혜)/, "🥤", "식사와 함께 마시거나 떠먹는 후식이에요."],
+      [/(케이크|빵|쿠키|도넛|와플|파이)/, "🍰", "밀가루 등으로 구워 만드는 간식이에요."],
+      [/(사과|배$|귤|오렌지|바나나|포도|수박|딸기|파인애플|멜론|과일)/, "🍎", "후식으로 먹는 과일이에요."],
+    ];
+
+    // 메뉴 이름에 맞는 그림과 설명을 찾는다
+    function findFood(menu) {
+      const name = menu.replace(/\(.*?\)/g, "").replace(/[^가-힣]/g, "");
+      const rule = FOODS.find(([pattern]) => pattern.test(name));
+      return rule
+        ? { picture: rule[1], text: rule[2] }
+        : { picture: "🍽️", text: "아직 설명이 준비되지 않은 메뉴예요. 어떤 재료일지 추측해 보세요!" };
+    }
+
     const hearts = {};          // 시트에서 읽어 온 메뉴별 하트 수
     const buttons = [];         // 화면의 하트 버튼들
     let loaded = false;         // 시트를 한 번이라도 읽었는지
@@ -91,24 +146,48 @@
       showHearts();
     }
 
+    // 식판의 칸 하나를 만든다. span은 가로 6칸 중 차지하는 칸 수
+    function makeCell(day, menu, span) {
+      const food = findFood(menu);
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.style.gridColumn = `span ${span}`;
+
+      const dish = document.createElement("button");
+      dish.className = "food";
+      dish.innerHTML = `<span class="picture">${food.picture}</span><span>${menu}</span>`;
+      dish.onclick = () => {
+        document.getElementById("desc").textContent = `${food.picture} ${menu}: ${food.text}`;
+      };
+
+      const button = document.createElement("button");
+      button.className = "heart";
+      button.onclick = async () => {
+        button.disabled = true;
+        const result = await callSheet({ date: day, menu: menu });   // 1. 저장
+        if (result.ok) await loadHearts(day);                        // 2. 다시 읽기
+        button.disabled = false;
+      };
+      buttons.push({ menu, button });
+
+      cell.append(dish, button);
+      return cell;
+    }
+
     function draw(day, menus) {
       const box = document.getElementById("menus");
       box.innerHTML = "";
-      for (const menu of menus) {
-        const row = document.createElement("div");
-        row.className = "row";
-        row.innerHTML = `<span>${menu}</span>`;
-        const button = document.createElement("button");
-        button.onclick = async () => {
-          button.disabled = true;
-          const result = await callSheet({ date: day, menu: menu });   // 1. 저장
-          if (result.ok) await loadHearts(day);                        // 2. 다시 읽기
-          button.disabled = false;
-        };
-        buttons.push({ menu, button });
-        row.append(button);
-        box.append(row);
-      }
+      // 실제 식판처럼 밥은 왼쪽 아래, 국은 오른쪽 아래, 반찬은 위에 놓는다
+      const rice = menus.find(menu => findFood(menu).picture === "🍚");
+      const soup = menus.find(menu => findFood(menu).picture === "🍲");
+      const sides = menus.filter(menu => menu !== rice && menu !== soup);
+      const rest = sides.length % 3;                     // 마지막 줄에 남는 반찬 수
+      sides.forEach((menu, i) => {
+        const inLastRow = i >= sides.length - rest;
+        box.append(makeCell(day, menu, inLastRow ? 6 / rest : 2));
+      });
+      const mains = [rice, soup].filter(menu => menu);
+      mains.forEach(menu => box.append(makeCell(day, menu, 6 / mains.length)));
       showHearts();
     }
 
